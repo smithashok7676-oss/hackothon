@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>EcoSort Waste Detection</title>
+</head>
+<body style="text-align:center; font-family:Arial">
+  <h2>♻ Upload Waste Image</h2>
+
+  <input type="file" id="fileInput" accept="image/*"><br><br>
+  <img id="preview" width="300"><br><br>
+  <button id="predictBtn">Predict Waste Type</button>
+
+  <h3 id="result"></h3>
+
+  <!-- Load Teachable Machine Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+  <script>
+    const MODEL_URL = "/static/model/";
+    let model;
+
+    async function loadModel() {
+      model = await tmImage.load(MODEL_URL + "model.json", MODEL_URL + "metadata.json");
+      document.getElementById("result").innerText = "Model loaded. Now upload an image.";
+    }
+
+    loadModel();
+
+    const fileInput = document.getElementById("fileInput");
+    const preview = document.getElementById("preview");
+
+    fileInput.addEventListener("change", (event) => {
+      const file = event.target.files[0];
+      preview.src = URL.createObjectURL(file);
+    });
+
+    document.getElementById("predictBtn").addEventListener("click", async () => {
+      if (!model) {
+        alert("Model not loaded yet!");
+        return;
+      }
+
+      const prediction = await model.predict(preview);
+      console.log(prediction);
+
+      // find highest prediction
+      let top = prediction[0];
+      for (let p of prediction) {
+        if (p.probability > top.probability) top = p;
+      }
+
+      document.getElementById("result").innerText =
+        Predicted: ${top.className} (${(top.probability * 100).toFixed(2)}%);
+    });
+  </script>
+</body>
+</html>

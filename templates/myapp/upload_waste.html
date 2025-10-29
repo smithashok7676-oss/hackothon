@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSort - Upload Waste Image</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        h1 {
+            color: #4CAF50;
+        }
+        .upload-form {
+            margin: 40px 0;
+        }
+        .upload-form input[type="file"] {
+            margin: 20px 0;
+        }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            background-color: #4CAF50;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #45a049;
+        }
+        .result {
+            margin: 40px 0;
+            padding: 20px;
+            background-color: #e8f5e8;
+            border-radius: 5px;
+        }
+        .result h2 {
+            color: #4CAF50;
+        }
+        .back-btn {
+            margin-top: 30px;
+        }
+        .back-btn a {
+            color: #666;
+            text-decoration: none;
+        }
+        .back-btn a:hover {
+            text-decoration: underline;
+        }
+    </style>
+    <!-- Load TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+
+    <script>
+        let model;
+        let stream = null;
+
+        // Load AI model
+        async function loadModel() {
+            try {
+                model = await tf.loadLayersModel("/static/model/model.json");
+                console.log("✅ AI Model Loaded Successfully!");
+            } catch (error) {
+                console.error("❌ Error loading AI model:", error);
+            }
+        }
+
+        // Preview the uploaded image
+        function previewImage(event) {
+            const output = document.getElementById('uploadedImage');
+            if (output && event.target.files[0]) {
+                output.src = URL.createObjectURL(event.target.files[0]);
+                output.style.display = 'block';
+                document.getElementById('predict-btn').style.display = 'inline-block';
+            }
+        }
+
+        // Predict waste type using the AI model
+        async function predictImage() {
+            const image = document.getElementById("uploadedImage");
+            if (!image || !model) {
+                alert("Please upload an image and wait for the model to load.");
+                return;
+            }
+
+            try {
+                const tensor = tf.browser.fromPixels(image)
+                    .resizeNearestNeighbor([224, 224])
+                    .toFloat()
+                    .expandDims();
+
+                const prediction = await model.predict(tensor).data();
+                console.log("Prediction data:", prediction);
+
+                // Assuming the model outputs probabilities for different classes
+                const classes = ['Plastic', 'Organic', 'Metal', 'Paper', 'Glass'];
+                const predictedIndex = prediction.indexOf(Math.max(...prediction));
+                const predictedClass = classes[predictedIndex];
+
+                alert(`Predicted waste type: ${predictedClass}`);
+            } catch (error) {
+                console.error("Error during prediction:", error);
+                alert("Error during prediction. Check console for details.");
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadModel();
+
+            document.getElementById('start-camera').addEventListener('click', async () => {
+                try {
+                    console.log('Starting camera...');
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: 'environment' }
+                    });
+                    const video = document.getElementById('camera-stream');
+                    video.srcObject = stream;
+                    video.style.display = 'block';
+                    video.play();
+
+                    document.getElementById('start-camera').style.display = 'none';
+                    document.getElementById('capture-photo').style.display = 'inline-block';
+                    document.getElementById('stop-camera').style.display = 'inline-block';
+                    console.log('Camera started successfully');
+                } catch (error) {
+                    console.error('Error accessing camera:', error);
+                    alert('Error accessing camera: ' + error.message);
+                }
+            });
+
+            document.getElementById('capture-photo').addEventListener('click', () => {
+                console.log('Capturing photo...');
+                const video = document.getElementById('camera-stream');
+                const canvas = document.getElementById('photo-canvas');
+                const context = canvas.getContext('2d');
+
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                canvas.toBlob((blob) => {
+                    const file = new File([blob], 'captured-photo.jpg', { type: 'image/jpeg' });
+                    const dataTransfer = new DataTransfer();
+                    dataTransfer.items.add(file);
+                    document.getElementById('captured-image').files = dataTransfer.files;
+
+                    // Trigger preview
+                    const event = { target: { files: dataTransfer.files } };
+                    previewImage(event);
+
+                    console.log('Photo captured and set to form');
+
+                    // Stop camera after capture
+                    stopCamera();
+                });
+            });
+
+            document.getElementById('stop-camera').addEventListener('click', stopCamera);
+        });
+
+        function stopCamera() {
+            console.log('Stopping camera...');
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            document.getElementById('camera-stream').style.display = 'none';
+            document.getElementById('start-camera').style.display = 'inline-block';
+            document.getElementById('capture-photo').style.display = 'none';
+            document.getElementById('stop-camera').style.display = 'none';
+        }
+    </script>
+</head>
+<body>
+    <div class="container">
+        <h1>Upload Waste Image</h1>
+        <form method="post" enctype="multipart/form-data" class="upload-form">
+            {% csrf_token %}
+            <div class="upload-options">
+                <div class="option">
+                    <label for="id_image_file">Upload from Gallery:</label>
+                    <input type="file" name="image" accept="image/*" id="id_image_file" onchange="previewImage(event)">
+                </div>
+                <div class="option">
+                    <label>Take Photo with Camera:</label>
+                    <div class="camera-controls">
+                        <button type="button" id="start-camera" class="btn">Start Camera</button>
+                        <button type="button" id="capture-photo" class="btn" style="display:none;">Capture Photo</button>
+                        <button type="button" id="stop-camera" class="btn" style="display:none;">Stop Camera</button>
+                    </div>
+                    <video id="camera-stream" style="display:none; width:100%; max-width:400px; margin:10px auto;"></video>
+                    <canvas id="photo-canvas" style="display:none;"></canvas>
+                    <input type="file" name="image" id="captured-image" style="display:none;" onchange="previewImage(event)">
+                </div>
+            </div>
+            <img id="uploadedImage" style="display:none; max-width:300px; margin:20px auto;" alt="Preview">
+            <button type="button" id="predict-btn" class="btn" style="display:none;" onclick="predictImage()">Predict Waste Type</button>
+            <button type="submit" class="btn">Upload and Analyze</button>
+        </form>
+
+        {% if prediction %}
+        <div class="result">
+            <h2>AI Prediction Result</h2>
+            <p><strong>Predicted Waste Type:</strong> {{ prediction }}</p>
+            <p><strong>Disposal Guidance:</strong> {{ guidance }}</p>
+            {% if points_earned %}
+            <p><strong>Points Earned:</strong> +{{ points_earned }} EcoPoints</p>
+            <p><strong>Reward Coupon:</strong> {{ coupon }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="back-btn">
+            <a href="{% url 'dashboard' %}">← Back to Dashboard</a>
+        </div>
+    </div>
+</body>
+</html>

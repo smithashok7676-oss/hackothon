@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSort - Home</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            text-align: center;
+        }
+        h1 {
+            color: #4CAF50;
+        }
+        .tagline {
+            font-size: 1.2em;
+            margin: 20px 0;
+        }
+        .overview {
+            margin: 40px 0;
+            line-height: 1.6;
+        }
+        .buttons {
+            margin: 40px 0;
+        }
+        .btn {
+            display: inline-block;
+            padding: 10px 20px;
+            margin: 0 10px;
+            background-color: #4CAF50;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            transition: background-color 0.3s;
+        }
+        .btn:hover {
+            background-color: #45a049;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>EcoSort</h1>
+        <p class="tagline">AI-Guided Waste Sorting with Rewards</p>
+        <div class="overview">
+            <h2>Overview of EcoSort</h2>
+            <p>EcoSort is an innovative platform that uses artificial intelligence to help you sort your waste correctly. By scanning items, our AI provides instant guidance on proper recycling, composting, or disposal methods. Earn rewards for your eco-friendly actions and contribute to a greener planet!</p>
+        </div>
+        <div class="buttons">
+            <a href="{% url 'login' %}" class="btn">Login</a>
+            <a href="{% url 'register' %}" class="btn">Register</a>
+        </div>
+    </div>
+</body>
+</html>

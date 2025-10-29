@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSort - Report Waste</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        h1 {
+            color: #4CAF50;
+        }
+        .form-group {
+            margin: 20px 0;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .form-group input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+        .btn {
+            display: inline-block;
+            padding: 15px 30px;
+            background-color: #4CAF50;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            font-size: 1.1em;
+        }
+        .btn:hover {
+            background-color: #45a049;
+        }
+        .btn:disabled {
+            background-color: #cccccc;
+            cursor: not-allowed;
+        }
+        .prediction {
+            margin: 20px 0;
+            padding: 10px;
+            background-color: #e8f5e8;
+            border-radius: 5px;
+            display: none;
+        }
+        .back-btn {
+            margin-top: 30px;
+        }
+        .back-btn a {
+            color: #666;
+            text-decoration: none;
+        }
+        .back-btn a:hover {
+            text-decoration: underline;
+        }
+        #image-preview {
+            max-width: 100%;
+            max-height: 300px;
+            margin: 10px 0;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Report Waste</h1>
+        <p>Upload an image of waste to report its location. Our AI will predict the waste type before you submit.</p>
+
+        <form id="waste-report-form" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="form-group">
+                <label for="waste-image">Upload Waste Image:</label>
+                <input type="file" id="waste-image" name="image" accept="image/*" required>
+                <img id="image-preview" alt="Image Preview">
+            </div>
+
+            <div id="prediction-display" class="prediction">
+                <strong>Predicted Type:</strong> <span id="predicted-type"></span>
+            </div>
+
+            <button type="submit" class="btn" id="submit-btn">Submit Waste Report</button>
+        </form>
+
+        <div class="back-btn">
+            <a href="{% url 'dashboard' %}">← Back to Dashboard</a>
+        </div>
+    </div>
+
+    <!-- Load TensorFlow.js -->
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+
+    <script>
+        let model;
+
+        // Step 1: Load your AI model
+        async function loadModel() {
+            try {
+                model = await tf.loadLayersModel("/static/model/model.json");
+                console.log("✅ AI Model Loaded Successfully!");
+            } catch (error) {
+                console.error("❌ Error loading AI model:", error);
+            }
+        }
+
+        // Step 2: Preview the uploaded image and predict
+        document.getElementById('waste-image').addEventListener('change', async function(event) {
+            const file = event.target.files[0];
+            if (file) {
+                // Preview image
+                const preview = document.getElementById('image-preview');
+                preview.src = URL.createObjectURL(file);
+                preview.style.display = 'block';
+
+                // Predict waste type
+                await predictImage(file);
+            }
+        });
+
+        // Step 3: Predict waste type using the AI model
+        async function predictImage(file) {
+            if (!model) {
+                alert("AI model is still loading. Please wait.");
+                return;
+            }
+
+            try {
+                // Create image element for prediction
+                const img = new Image();
+                img.src = URL.createObjectURL(file);
+
+                img.onload = async function() {
+                    const tensor = tf.browser.fromPixels(img)
+                        .resizeNearestNeighbor([224, 224])
+                        .toFloat()
+                        .expandDims();
+
+                    const prediction = await model.predict(tensor).data();
+                    console.log("Prediction data:", prediction);
+
+                    // Assuming the model outputs probabilities for different classes
+                    const classes = ['Plastic', 'Organic', 'Metal', 'Paper', 'Glass'];
+                    const predictedIndex = prediction.indexOf(Math.max(...prediction));
+                    const predictedClass = classes[predictedIndex];
+
+                    // Display prediction
+                    document.getElementById('predicted-type').textContent = predictedClass;
+                    document.getElementById('prediction-display').style.display = 'block';
+                };
+            } catch (error) {
+                console.error("Error during prediction:", error);
+                alert("Error during prediction. Check console for details.");
+            }
+        }
+
+        // Handle form submission
+        document.getElementById('waste-report-form').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            const imageFile = document.getElementById('waste-image').files[0];
+            const predictedType = document.getElementById('predicted-type').textContent;
+
+            if (!imageFile) {
+                alert('Please upload an image.');
+                return;
+            }
+
+            // Get user's location
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    async function(position) {
+                        const lat = position.coords.latitude;
+                        const lng = position.coords.longitude;
+
+                        // Create FormData for file upload
+                        const formData = new FormData();
+                        formData.append('latitude', lat);
+                        formData.append('longitude', lng);
+                        formData.append('image', imageFile);
+                        formData.append('waste_type', predictedType);
+                        formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
+
+                        try {
+                            const response = await fetch('/report-waste/', {
+                                method: 'POST',
+                                body: formData
+                            });
+
+                            if (response.ok) {
+                                const result = await response.json();
+                                alert(`Waste report submitted successfully!\nPredicted Type: ${predictedType}\n` + JSON.stringify(result, null, 2));
+                                // Reset form
+                                document.getElementById('waste-report-form').reset();
+                                document.getElementById('image-preview').style.display = 'none';
+                                document.getElementById('prediction-display').style.display = 'none';
+                            } else {
+                                const error = await response.json();
+                                alert('Error submitting report: ' + JSON.stringify(error, null, 2));
+                            }
+                        } catch (error) {
+                            console.error('Error:', error);
+                            alert('Error submitting report. Please try again.');
+                        }
+                    },
+                    function(error) {
+                        console.error('Error getting location:', error);
+                        alert('Unable to get your location. Please enable location services and try again.');
+                    }
+                );
+            } else {
+                alert('Geolocation is not supported by this browser.');
+            }
+        });
+
+        // Load model automatically when page opens
+        document.addEventListener('DOMContentLoaded', loadModel);
+    </script>
+</body>
+</html>
